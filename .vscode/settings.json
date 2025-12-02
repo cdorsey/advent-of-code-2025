@@ -1,5 +1,6 @@
 {
   "supermaven.enable": {
     "*": false
-  }
+  },
+  
 }
