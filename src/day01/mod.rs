@@ -1,7 +1,12 @@
 use std::{fs::read_to_string, str::FromStr};
 
 use anyhow::anyhow;
+use lazy_static::lazy_static;
 use regex::Regex;
+
+lazy_static! {
+    static ref RE_TURN: Regex = Regex::new(r"^(L|R)(\d+)").unwrap();
+}
 
 #[derive(Debug, PartialEq, PartialOrd)]
 enum Direction {
@@ -24,10 +29,9 @@ impl FromStr for Direction {
 struct Turn(Direction, usize);
 impl FromStr for Turn {
     type Err = anyhow::Error;
-    fn from_str(s: &str) -> Result<Self, Self::Err> {
-        let re = Regex::new(r"^(L|R)(\d+)").unwrap();
 
-        let captures = re.captures(s);
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        let captures = RE_TURN.captures(s);
 
         match captures {
             Some(cap) => Ok(Self(
@@ -38,34 +42,30 @@ impl FromStr for Turn {
         }
     }
 }
+impl Turn {
+    fn value(&self) -> isize {
+        match self.0 {
+            Direction::L => self.1.cast_signed() * -1,
+            Direction::R => self.1.cast_signed(),
+        }
+    }
+}
 
-fn normalize(x: isize) -> isize {
+fn normalize(x: isize, n: usize) -> (isize, usize) {
     if x > 99 {
-        normalize(x - 100)
+        normalize(x - 100, n + 1)
     } else if x < 0 {
-        normalize(100 + x)
+        normalize(100 + x, n + 1)
     } else {
-        x
+        (x, n)
     }
 }
 
 fn get_password(turns: &[Turn]) -> usize {
-    let res: (isize, usize) = turns.iter().fold((50, 0), |acc, x| {
-        let sum = match x.0 {
-            Direction::L => acc.0 - x.1.cast_signed(),
-            Direction::R => acc.0 + x.1.cast_signed(),
-        };
-
-        let val = normalize(sum);
-
-        if val == 0 {
-            (val, acc.1 + 1)
-        } else {
-            (val, acc.1)
-        }
-    });
-
-    res.1
+    turns
+        .iter()
+        .fold((50, 0), |acc, turn| normalize(acc.0 + turn.value(), acc.1))
+        .1
 }
 
 pub fn run() -> Result<(), anyhow::Error> {
@@ -93,6 +93,28 @@ mod test {
     }
 
     #[test]
+    fn test_turn_value() {
+        let mut res = Turn::from_str("L30").unwrap().value();
+
+        assert_eq!(res, -30);
+
+        res = Turn::from_str("R1400").unwrap().value();
+
+        assert_eq!(res, 1400)
+    }
+
+    #[test]
+    fn test_get_password_large_n() {
+        let mut res = get_password(&[Turn::from_str("R1000").unwrap()]);
+
+        assert_eq!(res, 10);
+
+        res = get_password(&[Turn::from_str("L1000").unwrap()]);
+
+        assert_eq!(res, 10);
+    }
+
+    #[test]
     fn test_get_password() {
         let turns: Vec<Turn> = [
             "L68", "L30", "R48", "L5", "R60", "L55", "L1", "L99", "R14", "L82",
@@ -103,6 +125,6 @@ mod test {
 
         let res = get_password(&turns);
 
-        assert_eq!(res, 3)
+        assert_eq!(res, 6)
     }
 }
